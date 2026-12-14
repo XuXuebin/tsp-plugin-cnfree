@@ -1,15 +1,25 @@
 # tsp-plugin-cnfree — 免费兜底行情源（新浪分钟 K + 腾讯五档盘口）
 
+![分钟历史 5 个交易日](https://img.shields.io/badge/minute%20history-5%20trading%20days-orange?style=for-the-badge)
+![无需 API Key](https://img.shields.io/badge/API%20key-none-2ea44f?style=for-the-badge)
+![宿主 >= 0.3.37](https://img.shields.io/badge/host-%3E%3D0.3.37-blue?style=for-the-badge)
+![License MIT](https://img.shields.io/badge/license-MIT-yellow?style=for-the-badge)
+
 > TickStock Panel **外部数据源插件** · 一键安装 · 零 API Key
 
 给 TickFlow 免费档补齐 **分钟 K / 全量分钟 / 五档盘口** 三项能力，全部走公开 HTTP 接口，
 **不需要任何 API Key**，也不依赖 SDK。
 
+> [!WARNING]
+> **分钟历史只有 5 个交易日。** 这是上游接口的硬上限，不是本插件的配置项——
+> 新浪 `datalen` 最大约 1970 根（≈8 个交易日的量），**10 天在物理上取不到**。
+> 需要 10 天以上分时（分时图档位 / 分钟回测）请换源，见 [数据深度上限](#数据深度上限实测)。
+
 | 数据集 | 上游接口 | 频率 / 深度 | 单位（宿主内部契约） |
 | --- | --- | --- | --- |
-| `minute` | 新浪 `CN_MarketDataService.getKLineData` | 1/5/15/30/60 分钟；约 **5 个交易日**（`datalen=1023`） | volume **手**（上游为股，÷100）；amount **元**；datetime **北京墙钟 naive** |
-| `full_minute` | 同上 | 当日 1 分钟，逐标的修复轮 | 同上 |
-| `depth5` | 腾讯 `qt.gtimg.cn/q=` | 买卖五档，单请求可批量数十只 | 档位数量 **手**；timestamp 毫秒 Unix |
+| `minute` | 新浪 `CN_MarketDataService.getKLineData` | 1/5/15/30/60 分钟；**仅 5 个交易日**（`datalen=1023`） | volume **手**（上游为股，÷100）；amount **元**；datetime **北京墙钟 naive** |
+| `full_minute` | 同上 | **仅当日**，逐标的修复轮 | 同上 |
+| `depth5` | 腾讯 `qt.gtimg.cn/q=` | 买卖五档，**仅快照无历史**；单批 60 只 | 档位数量 **手**；timestamp 毫秒 Unix |
 
 ## 为什么需要它
 
@@ -35,14 +45,42 @@ TickFlow 免费档没有 `minute` / `depth5` / `full_minute` 权限：分时图�
   宿主正是靠 `ask_volumes[0] == 0` 判定「涨停真封」，早期版本把空档过滤掉会让真封板
   退化成「待确认」——现在**空档被保留**（量记 0），连板梯队的真假封板判定恢复正常 ✓
 
+## 数据深度上限（实测）
+
+宿主按插件声明的 `minute_history_days` 收窄分时档位（`[1, 5, 10, 20]` 过滤 `<= 声明值`）。
+本插件声明 **5**，所以在设置页里只剩 **1 天 / 5 天** 两档。
+
+为什么会卡在 5 天——直接打上游接口实测（`sh600519`，2026-12-14）：
+
+| `datalen` | 返回根数 | 覆盖交易日 | 完整历史日 | 结论 |
+| --- | --- | --- | --- | --- |
+| **1023（本插件）** | 1023 | 5 天 | 4 天 | 当前取数口径 |
+| 1500 | 1500 | 7 天 | 6 天 | 可加深 |
+| 1950 | 1950 | 9 天 | 8 天 | 接近上限 |
+| 1980 及以上 | `null` | — | — | **上游拒绝** |
+
+上限约 **1970 根**，按每天 240 根算 ≈ 8.2 个交易日。**10 天需要 2400 根，超出上限 22%，拿不到。**
+所以把 `datalen` 调大也换不来 10 天档位——分时档位的下一档就是 10，8 天仍然过不了 `<= 10` 之外的筛选。
+想要 10/20 天分时，只能换源：
+
+| 替代源 | 分钟历史深度 |
+| --- | --- |
+| [tsp-plugin-xqshare](https://github.com/XuXuebin/tsp-plugin-xqshare) | 取决于本地 xtquant 数据，实测可取到 1 年以上 |
+| 通达信 `tdxquant` | 约 40 个交易日 |
+| TickFlow Pro / Expert | 深历史（需付费档位） |
+
 ## 已知边界
 
-- 分钟历史只有约 **5 个交易日**（免费源浅历史）；**分钟回测**建议用
-  [tsp-plugin-xqshare](https://github.com/XuXuebin/tsp-plugin-xqshare)（xtquant，约 1.1 年）
-  或 TickFlow Pro / 通达信 `tdxquant`。
-- 上游无批量分钟端点：全市场一轮 = 千级请求，属于「修复轮」语义，不适合高频轮询。
-- 盘口为快照值，**轮询间隔建议 ≥ 30 秒**。
-- 指数分钟 K 走宿主独立的 `/api/index/minute` 实时读取路径，本插件不提供。
+| 能力 | 上限 | 说明 |
+| --- | --- | --- |
+| `minute` | **5 个交易日** | 上游 `datalen` 硬上限 ≈1970 根；**不支持 10 天** |
+| `full_minute` | **仅当日** | 无批量端点，全市场一轮 = 千级请求，属「修复轮」语义，不适合高频轮询 |
+| `depth5` | **仅快照** | 无历史回溯；单批 60 只；轮询间隔建议 ≥ 30 秒 |
+| 指数分钟 | **不提供** | 走宿主独立 `/api/index/minute` 实时读取路径 |
+| 未声明能力 | `daily` / `adj_factor` / `realtime` / `financial` | 自动回退 TickFlow 或 fuyao，不会互相污染 |
+
+- **分钟回测**不要用本插件（5 天不够），改用 xqshare / `tdxquant` / TickFlow Pro。
+- 免费源没有 SLA：接口变更、限频、返回空都可能发生，失败时会抛错而不是静默返回空帧。
 
 ## 兼容性
 
