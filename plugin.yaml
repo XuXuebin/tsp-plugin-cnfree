@@ -6,7 +6,7 @@
 #   腾讯 qt:     买五/卖五数量单位=手; 成交量单位=手; 成交额字段=元
 
 name: cnfree
-version: 1.1.1
+version: 1.2.0
 plugin_api_version: 1
 display_name: "免费兜底 (新浪+腾讯)"
 author: XuXuebin

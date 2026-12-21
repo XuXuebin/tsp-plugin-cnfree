@@ -1,5 +1,12 @@
 # 更新日志
 
+## 1.2.0 (2026-12-21)
+- **性能与写放大修复**：
+  - `iter_minute()` 改为按单日 flush + 大帧输出（`1000 只 / 25 万行`），消除跨 5 日混帧反复重写宿主分区（写放大降约 `4.7×`）。
+  - `_minute_datalen()` 按 `[start, max(end, now)]` 与 `scale` 动态估算根数（单日 `1m`: `1023 → 256`，`60m`: `1023 → 20`），不再恒拉 1023 根。
+  - 复用单个 `ThreadPoolExecutor`，瞬时 `UpstreamError` 退避重试一次；`get_intraday_batch` 支持 `count` 裁剪。
+- **修复**：`iter_minute()` 增加盘后空窗口 / 反转区间提前跳过与 `symbols` 去重，且空任务不调 `on_chunk_done(0, 0)`；修复 `_TENCENT_LINE` 命名。
+
 ## 未发布（文档）
 - README 顶部加「分钟历史 5 个交易日」标识与告警，并补充**实测数据深度上限**：
   `datalen=1023` → 5 天 / 1500 → 7 天 / 1950 → 9 天 / **1980 起上游返回 null**，
